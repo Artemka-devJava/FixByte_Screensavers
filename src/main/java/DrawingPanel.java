@@ -1,5 +1,3 @@
-package ru.fixbyte;
-
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
@@ -9,56 +7,75 @@ import java.io.InputStream;
 
 public class DrawingPanel extends JPanel {
 
-    private BufferedImage logoImage;
+    private final BufferedImage logoImage;
     private final Point position;
-    private double speedX = -1.0; // Скорость по X (слева направо)
-    private double speedY = -1.0; // Скорость по Y (сверху вниз)
-    private final Dimension screenSize;
+    private double speedX;
+    private double speedY;
+    private final ScreensaverSettings settings;
+    private final boolean previewMode;
 
-    public DrawingPanel() throws IOException {
-        loadLogo();
-        screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-        position = new Point(screenSize.width - logoImage.getWidth(), screenSize.height - logoImage.getHeight()); // Нижн. прав. угол
+    public DrawingPanel(ScreensaverSettings settings, boolean previewMode) throws IOException {
+        this.settings = settings;
+        this.previewMode = previewMode;
+        logoImage = loadLogo();
+        position = new Point(0, 0);
+        double speed = Math.max(1, settings.logoSpeedPxPerFrame());
+        speedX = speed;
+        speedY = speed;
     }
 
-    private void loadLogo() throws IOException {
+    private BufferedImage loadLogo() throws IOException {
         InputStream resourceStream = getClass().getResourceAsStream("/logo.png");
         if (resourceStream == null) {
             throw new IOException("Файл изображения не найден");
         }
-        logoImage = ImageIO.read(resourceStream);
+        return ImageIO.read(resourceStream);
     }
 
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         Graphics2D g2d = (Graphics2D) g;
-        g2d.setColor(Color.BLACK);              // ЧЁРНЫЙ ЦВЕТ
-        g2d.fillRect(0, 0, screenSize.width, screenSize.height); // ЗАЛИТЬ ЭКРАН ЧЁРНЫМ
-        g2d.drawImage(logoImage, position.x, position.y, this); // НАРИСОВАТЬ ЛОГОТИП НА ЭКРАНЕ
+        int width = getWidth();
+        int height = getHeight();
 
-        // Добавляем надпись в левом нижнем углу
-        g2d.setFont(new Font("Arial", Font.PLAIN, 16)); // Шрифт и размер
-        g2d.setColor(Color.WHITE);                      // Цвет текста
-        g2d.drawString("Нажмите клавишу, кликните или сдвиньте мышь для выхода", 10, screenSize.height - 10); // Надпись в левом нижнем углу
-        g2d.drawString("v0.2 FixByte", screenSize.width - 100, screenSize.height - 10); // Надпись в левом нижнем углу
+        g2d.setColor(Color.BLACK);
+        g2d.fillRect(0, 0, width, height);
+        g2d.drawImage(logoImage, position.x, position.y, this);
+
+        if (!previewMode) {
+            g2d.setFont(new Font("Arial", Font.PLAIN, 16));
+            g2d.setColor(Color.WHITE);
+            if (settings.showExitHint()) {
+                g2d.drawString("Нажмите клавишу, кликните или сдвиньте мышь для выхода", 10, Math.max(20, height - 10));
+            }
+            g2d.drawString("v1.0 FixByte", Math.max(10, width - 110), Math.max(20, height - 10));
+        }
     }
 
     public void updatePosition() {
-        position.x += (int) speedX; // Перемещение по горизонтали
-        position.y += (int) speedY; // Перемещение по вертикали
-
-        // Логика изменения направления при встрече с краями окна
-        if (position.x <= 0 || position.x >= screenSize.width - logoImage.getWidth()) {
-            speedX = -speedX; // Меняем направление по X
-        }
-        if (position.y <= 0 || position.y >= screenSize.height - logoImage.getHeight()) {
-            speedY = -speedY; // Меняем направление по Y
+        int width = getWidth();
+        int height = getHeight();
+        if (width <= logoImage.getWidth() || height <= logoImage.getHeight()) {
+            return;
         }
 
-        // Если попали в угол, повернем только по одной оси
-        if (isAtCorner()) {
-            // Выбор случайного направления
+        position.x += (int) speedX;
+        position.y += (int) speedY;
+
+        int maxX = width - logoImage.getWidth();
+        int maxY = height - logoImage.getHeight();
+
+        if (position.x <= 0 || position.x >= maxX) {
+            speedX = -speedX;
+            position.x = Math.max(0, Math.min(position.x, maxX));
+        }
+        if (position.y <= 0 || position.y >= maxY) {
+            speedY = -speedY;
+            position.y = Math.max(0, Math.min(position.y, maxY));
+        }
+
+        if (isAtCorner(maxX, maxY)) {
             if (Math.random() < 0.5) {
                 speedX = -speedX;
             } else {
@@ -67,12 +84,12 @@ public class DrawingPanel extends JPanel {
         }
     }
 
-    private boolean isAtCorner() {
+    private boolean isAtCorner(int maxX, int maxY) {
         return (
                 (position.x <= 0 && position.y <= 0) ||
-                        (position.x >= screenSize.width - logoImage.getWidth() && position.y <= 0) ||
-                        (position.x <= 0 && position.y >= screenSize.height - logoImage.getHeight()) ||
-                        (position.x >= screenSize.width - logoImage.getWidth() && position.y >= screenSize.height - logoImage.getHeight())
+                        (position.x >= maxX && position.y <= 0) ||
+                        (position.x <= 0 && position.y >= maxY) ||
+                        (position.x >= maxX && position.y >= maxY)
         );
     }
 }

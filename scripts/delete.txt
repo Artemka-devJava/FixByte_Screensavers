@@ -1,0 +1,3 @@
+cd C:\JavaProject\FixByte_Screensavers\scripts
+.\uninstall-scr.ps1 -WhatIf
+.\uninstall-scr.ps1 -Force
