@@ -1,44 +1,68 @@
-# FixByte Screensaver (Windows 11)
+# FixByte Screensaver 2.0 (Windows 10/11)
 
-Java-реализация экранной заставки с базовым стандартным поведением Windows.
+Экранная заставка на Java: логотип летает по экрану и отскакивает от краёв.
 
-## Что реализовано
+## Установка (для пользователя)
 
-- Режим запуска заставки: `/s` (полноэкранный режим).
-- Режим настроек: `/c` (открывается диалог настроек).
-- Режим превью: `/p <HWND>` с нативным встраиванием в окно Windows (JNA + `SetParent`).
-- Выход из полноэкранной заставки по клавише, клику, потере фокуса или заметному сдвигу мыши.
-- Сохранение пользовательских настроек в `Preferences`.
-- Сборка `.scr`-дистрибутива через `jpackage`.
+Запустите `FixByteScreensaver-Setup-2.0.exe` → подтвердите запрос UAC → «Установить». Всё.
 
-## Настройки
+- Приложение ставится в `C:\Program Files\FixByte\Screensaver`, а в `C:\Windows\System32` кладётся
+  маленький переходник `FixByteScreensaver.scr` — поэтому заставка появляется в списке окна
+  «Параметры экранной заставки» (Windows показывает там только `.scr` из `System32`).
+- Заставка сразу становится активной (если интервал не был задан — включается через 10 минут простоя).
+- В меню «Пуск» появляется папка **FixByte Screensaver**: «Настройки заставки», «Запустить заставку», «Удалить».
+- Удаление — через «Параметры → Приложения» или ярлык «Удалить». Деинсталлятор отключает заставку,
+  только если активна именно FixByte.
+- Установщик сам удаляет старые версии: раннюю (файлы `app`/`runtime` прямо в `System32`) и пользовательскую
+  сборку 2.0 из `%LOCALAPPDATA%`. Повторный запуск установщика обновляет установку поверх.
 
-- Скорость движения логотипа.
-- Порог сдвига мыши для выхода (в пикселях).
-- Показ/скрытие подсказки выхода.
+## Возможности
 
-## Сборка
+- Полноэкранный режим `/s` на всех мониторах.
+- Превью `/p <HWND>` в окне «Параметры заставки» Windows (JNA + `SetParent`).
+- Окно настроек `/c` с живым превью:
+  - скорость логотипа;
+  - порог сдвига мыши для выхода;
+  - фон: сплошной цвет (палитра) или картинка (растягивается на весь экран с обрезкой краёв);
+  - логотип: свой файл (PNG/JPG/GIF/BMP) или стандартный;
+  - показ/скрытие подсказки выхода.
+- Выход по клавише, клику, потере фокуса или заметному сдвигу мыши.
+- Размер логотипа и скорость пересчитываются от размера экрана, поэтому превью выглядит как уменьшенный экран.
+
+Настройки хранятся в `Preferences` (реестр `HKCU\Software\JavaSoft\Prefs\fixbyte\screensaver`).
+Выбранные картинки копируются в `%APPDATA%\FixByte\Screensaver` (`logo.png`, `background.jpg`),
+поэтому заставка не ломается, если исходный файл переместить или удалить.
+
+## Сборка установщика (для разработчика)
+
+Нужны JDK 17+ (с `jpackage`), Maven, MinGW-w64 (`gcc` + `windres`, для переходника `.scr`) и Inno Setup 6+:
 
 ```powershell
-mvn clean package
+scoop install mingw
+scoop bucket add extras
+scoop install inno-setup
 ```
-
-После сборки создается `target/Screensaver-1.0-SNAPSHOT-all.jar` (включая зависимости).
-
-## Запуск
 
 ```powershell
-# Полноэкранная заставка
-java -jar target/Screensaver-1.0-SNAPSHOT-all.jar /s
-
-# Окно настроек
-java -jar target/Screensaver-1.0-SNAPSHOT-all.jar /c
-
-# Превью (пример HWND)
-java -jar target/Screensaver-1.0-SNAPSHOT-all.jar /p 12345
+scripts\build-installer.ps1
 ```
 
-## Скрипты запуска
+Результат — `dist\FixByteScreensaver-Setup-<версия>.exe`. Скрипт:
+1. собирает jar и запускает тесты (`mvn clean package`);
+2. через `jpackage` собирает app-image с урезанным runtime (`dist\FixByteScreensaver\`);
+3. собирает переходник `dist\FixByteScreensaver.scr` из `native\scr-stub` (имя в списке заставок, иконка, версия);
+4. компилирует `installer\FixByteScreensaver.iss` в один exe.
+
+Версия берётся из `pom.xml` — поменять её достаточно там.
+
+## Разработка
+
+```powershell
+mvn clean package          # сборка + unit-тесты (JUnit 5)
+scripts\build-scr.ps1      # только app-image и dist\FixByteScreensaver.scr, без установщика
+```
+
+Запуск из jar:
 
 ```powershell
 scripts\launch-screensaver.ps1 -Mode /s
@@ -51,25 +75,3 @@ scripts\launch-screensaver.cmd /s
 scripts\launch-screensaver.cmd /c
 scripts\launch-screensaver.cmd /p 12345
 ```
-
-## Сборка .scr
-
-```powershell
-scripts\build-scr.ps1
-```
-
-Результат:
-- `dist/FixByteScreensaver/FixByteScreensaver.exe`
-- `dist/FixByteScreensaver.scr`
-
-## Установка .scr
-
-```powershell
-scripts\install-scr.ps1
-```
-
-Скрипт копирует `dist/FixByteScreensaver.scr` в `C:\Windows\System32\FixByteScreensaver.scr` и также копирует
-`dist/FixByteScreensaver/app` + `dist/FixByteScreensaver/runtime` в `C:\Windows\System32`.
-
-Это нужно, потому что launcher от `jpackage` ищет `FixByteScreensaver.cfg` по пути `%APPDIR%\app\FixByteScreensaver.cfg`.
-

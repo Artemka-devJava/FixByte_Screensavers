@@ -1,3 +1,5 @@
+package com.fixbyte.screensaver;
+
 import com.sun.jna.Native;
 import com.sun.jna.Platform;
 import com.sun.jna.Pointer;

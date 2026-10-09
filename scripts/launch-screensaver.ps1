@@ -3,14 +3,14 @@ param(
     [string]$PreviewHandle = ""
 )
 
-$jarPath = Join-Path $PSScriptRoot "..\target\Screensaver-1.0-SNAPSHOT-all.jar"
-if (-not (Test-Path $jarPath)) {
-    throw "Jar not found: $jarPath. Run 'mvn clean package' first."
+$jarFile = Get-ChildItem -Path (Join-Path $PSScriptRoot "..\target") -Filter "*-all.jar" -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+if ($null -eq $jarFile) {
+    throw "Shaded jar (*-all.jar) not found in target/. Run 'mvn clean package' first."
 }
 
-if ($Mode -eq "/p") {
-    Start-Process -FilePath "javaw" -ArgumentList @("-jar", $jarPath, "/p", $PreviewHandle)
-} else {
-    Start-Process -FilePath "javaw" -ArgumentList @("-jar", $jarPath, $Mode)
+$javaArgs = @("-jar", "`"$($jarFile.FullName)`"", $Mode)
+if ($Mode -eq "/p" -and -not [string]::IsNullOrWhiteSpace($PreviewHandle)) {
+    $javaArgs += $PreviewHandle
 }
-
+Start-Process -FilePath "javaw" -ArgumentList $javaArgs

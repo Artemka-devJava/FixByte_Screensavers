@@ -1,18 +1,18 @@
+package com.fixbyte.screensaver;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.FocusEvent;
-import java.awt.event.FocusListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowFocusListener;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
 
 
-public class FixByteScreensaver extends JFrame implements KeyListener, MouseListener, MouseMotionListener, FocusListener {
+public class ScreensaverWindow extends JFrame implements KeyListener, MouseListener, MouseMotionListener, WindowFocusListener {
 
     private static final int TIMER_DELAY_MS = 16;
     private static final int ARM_MOUSE_EXIT_DELAY_MS = 300;
@@ -27,13 +27,15 @@ public class FixByteScreensaver extends JFrame implements KeyListener, MouseList
     private boolean exiting;
     private Timer timer;
 
-    public FixByteScreensaver(ScreensaverSettings settings, boolean previewMode, String previewHandle) throws IOException {
-        drawingPanel = new DrawingPanel(settings, previewMode);
+    private ScreensaverWindow(GraphicsConfiguration screen, DrawingPanel drawingPanel, ScreensaverSettings settings,
+                              boolean previewMode, String previewHandle) {
+        super(screen);
+        this.drawingPanel = drawingPanel;
         exitMoveThresholdPx = settings.mouseExitThresholdPx();
         exitByInputEnabled = !previewMode;
 
         add(drawingPanel);
-        initializeUI(previewMode, previewHandle);
+        initializeUI(screen, previewMode, previewHandle);
         previewEmbedder = previewMode
                 ? WindowsPreviewEmbedder.tryEmbed(this, previewHandle)
                 : WindowsPreviewEmbedder.disabled();
@@ -41,7 +43,7 @@ public class FixByteScreensaver extends JFrame implements KeyListener, MouseList
 
         if (exitByInputEnabled) {
             armMouseExitAfterStartup();
-            addFocusListener(this);
+            addWindowFocusListener(this);
         }
 
         addKeyListener(this);
@@ -51,42 +53,25 @@ public class FixByteScreensaver extends JFrame implements KeyListener, MouseList
         requestFocusInWindow();
     }
 
-    @SuppressWarnings("CallToPrintStackTrace")
-    private static void run(String[] args) {
-        ScreensaverLaunchOptions options = ScreensaverArgsParser.parse(args);
-        if (options.mode() == ScreensaverLaunchMode.SETTINGS) {
-            ScreensaverSettingsDialog.showDialog(null);
-            return;
-        }
-
-        try {
-            ScreensaverSettings settings = ScreensaverSettingsStore.load();
-            if (options.mode() == ScreensaverLaunchMode.PREVIEW) {
-                startPreview(settings, options.previewHandle());
-            } else {
-                new FixByteScreensaver(settings, false, null);
-            }
-        } catch (IOException ex) {
-            JOptionPane.showMessageDialog(null,
-                    "Ошибка загрузки изображения!\nПроверьте правильность пути.",
-                    "Ошибка",
-                    JOptionPane.ERROR_MESSAGE);
-            ex.printStackTrace();
-        }
+    public static void openFullscreen(GraphicsConfiguration screen, ScreensaverScene scene,
+                                      ScreensaverSettings settings, String versionLabel) {
+        DrawingPanel panel = new DrawingPanel(scene, settings, false, versionLabel);
+        new ScreensaverWindow(screen, panel, settings, false, null);
     }
 
-    private static void startPreview(ScreensaverSettings settings, String handle) throws IOException {
-        FixByteScreensaver preview = new FixByteScreensaver(settings, true, handle);
-        String title = "FixByte Preview";
-        if (handle != null && !handle.isBlank() && !preview.previewEmbedder.isEmbedded()) {
-            title += " (HWND: " + handle + ")";
-        }
+    public static void openPreview(ScreensaverScene scene, ScreensaverSettings settings, String handle) {
+        DrawingPanel panel = new DrawingPanel(scene, settings, true, null);
+        ScreensaverWindow preview = new ScreensaverWindow(null, panel, settings, true, handle);
         if (!preview.previewEmbedder.isEmbedded()) {
+            String title = "FixByte Preview";
+            if (handle != null && !handle.isBlank()) {
+                title += " (HWND: " + handle + ")";
+            }
             preview.setTitle(title);
         }
     }
 
-    private void initializeUI(boolean previewMode, String previewHandle) {
+    private void initializeUI(GraphicsConfiguration screen, boolean previewMode, String previewHandle) {
         boolean hasPreviewHandle = previewHandle != null && !previewHandle.isBlank();
         setUndecorated(!previewMode || hasPreviewHandle);
         if (previewMode) {
@@ -94,7 +79,8 @@ public class FixByteScreensaver extends JFrame implements KeyListener, MouseList
             setLocationRelativeTo(null);
             setAlwaysOnTop(false);
         } else {
-            setExtendedState(Frame.MAXIMIZED_BOTH);
+            // Явные границы монитора надёжнее MAXIMIZED_BOTH: тот оставляет поверх панель задач.
+            setBounds(screen.getBounds());
             setAlwaysOnTop(true);
             hideMouseCursor();
         }
@@ -132,10 +118,6 @@ public class FixByteScreensaver extends JFrame implements KeyListener, MouseList
     @Override
     public void keyPressed(KeyEvent e) {
         exitScreensaver();
-    }
-
-    public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> run(args));
     }
 
     @Override
@@ -228,11 +210,15 @@ public class FixByteScreensaver extends JFrame implements KeyListener, MouseList
     }
 
     @Override
-    public void focusGained(FocusEvent e) {
+    public void windowGainedFocus(WindowEvent e) {
     }
 
     @Override
-    public void focusLost(FocusEvent e) {
+    public void windowLostFocus(WindowEvent e) {
+        // При нескольких мониторах фокус переходит между нашими окнами при старте — это не повод выходить.
+        if (e.getOppositeWindow() instanceof ScreensaverWindow) {
+            return;
+        }
         exitScreensaver();
     }
 }

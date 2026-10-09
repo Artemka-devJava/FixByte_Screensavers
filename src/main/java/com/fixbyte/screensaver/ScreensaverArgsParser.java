@@ -1,3 +1,5 @@
+package com.fixbyte.screensaver;
+
 import java.util.Locale;
 
 public final class ScreensaverArgsParser {
