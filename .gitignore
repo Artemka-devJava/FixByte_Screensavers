@@ -37,3 +37,10 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### Maven shade ###
+dependency-reduced-pom.xml
+
+### IntelliJ IDEA (локальные настройки) ###
+.idea/*
+!.idea/encodings.xml
